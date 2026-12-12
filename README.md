@@ -1,6 +1,6 @@
 # SolarFlow-Nulleinspeisung
 
-Version **1.0.1**. Lokal und mit automatisierten HA-Tests geprüft; noch nicht auf einem echten Speicher erprobt. Geprüfte Grundlage: Home Assistant Core **2026.10.2** und SolarFlow2400-API **1.2.1**.
+Version **1.1.0**. Die automatisierten Tests verwenden Home Assistant Core 2026.10.2. Der Test am realen Speicher steht noch aus.
 
 Die PID-Regelung begrenzt die SolarFlow-Abgabe anhand des gemessenen Netzflusses und der tatsächlichen SolarFlow-Abgabe ins Haus. Standardziel sind 20 W positiver Netzbezug. Mess- und Stellverzögerungen sowie andere Erzeuger können trotzdem kurzfristige oder nicht durch die SolarFlow vermeidbare Einspeisung verursachen.
 
@@ -20,7 +20,7 @@ Die PID-Regelung begrenzt die SolarFlow-Abgabe anhand des gemessenen Netzflusses
 
 ## Installation
 
-Die Integration kann über HACS aktualisiert werden. Release **v1.0.1** wird erst nach erfolgreichen GitHub-Prüfungen veröffentlicht. Vor dem Update ein HA-Backup erstellen und nach der Installation HA neu starten. Der unveränderte Release **v1.0.0** bleibt für die Versionsauswahl und ein Zurückrollen erhalten. Hinweise stehen in [Release Notes](RELEASE_NOTES-1.0.1.md).
+[Änderungen und Einrichtung 1.1.0](RELEASE_NOTES-1.1.0.md) · [Vorherige Version 1.0.1](RELEASE_NOTES-1.0.1.md)
 
 ## Benötigte Entitäten
 
@@ -39,7 +39,7 @@ Die Integration schreibt ausschließlich über `number.set_value`. Die Kommunika
 
 Die Regelung rundet weiterhin auf 20 W; eine gröbere Schrittweite des Schreibziels wird zusätzlich eingehalten. Leistungsgrenzen werden abgerundet. Die Low-SOC-Ausgabe ist jetzt eine Obergrenze und erzwingt keine Ausgabe bei fehlendem Verbrauch. Negative Ziel-Netzbezüge werden abgewiesen.
 
-Eine erfolgreiche Rückmeldung bedeutet einen bestätigten Sollwert, keine physisch nachgemessene Leistungsabgabe. Die API-Befehlsprüfung sollte aktiv und automatische Recovery aus bleiben. Der vorhandene Schalter „Regelung“ beendet die Regelung ohne einen zusätzlichen 0-W-Befehl; ein Sicherheitswert von 0 W ist separat konfiguriert. Der Ausfallzeitwert 0 deaktiviert weiterhin den Sicherheitswert.
+Eine erfolgreiche Rückmeldung bedeutet einen bestätigten Sollwert, keine physisch nachgemessene Leistungsabgabe. Die API-Befehlsprüfung sollte aktiv und automatische Recovery aus bleiben. Der vorhandene Schalter „Regelung“ beendet die Regelung standardmäßig ohne einen zusätzlichen 0-W-Befehl; ein Sicherheitswert von 0 W ist separat konfiguriert. Der Ausfallzeitwert 0 deaktiviert weiterhin den Sicherheitswert.
 
 ## Standardwerte
 
@@ -58,11 +58,17 @@ Eine erfolgreiche Rückmeldung bedeutet einen bestätigten Sollwert, keine physi
 | Morgen Ende | 11:00 |
 | Regelintervall | 5 s |
 
-## Umfang der Version
+## Schutzfunktionen ab 1.1.0
 
-Enthalten sind die vier vereinbarten Korrekturbereiche: Netzbezugsziel in allen Modi, korrekter Morgenmodus mit Istleistung, Gerätegrenzen und sichere HA-Lebenszyklen. Vergleichsmodus, Schutz vor mehreren Regler-Einträgen und zusätzliche Statusentitäten sind enthalten.
+Unter **Einstellungen → Geräte & Dienste → SolarFlow-Nulleinspeisung → ⋮ → Neu konfigurieren** die vier Quellen kontrollieren und die neuen Felder prüfen. Bestehende Geräte, Entitätskennungen und Eintragskennungen bleiben erhalten. Die ursprüngliche unique_id dient nur der Identität. Eine Neuzuordnung der vier Quellen ändert sie nicht.
 
-Die bisherige feste Kapazitätsannahme von 2.700 Wh im Reservemodell und die Speicherung des PID-Zustands in jedem gültigen Zyklus sind in diesem begrenzten Auftrag unverändert. Für die SolarFlow 2400 Pro ohne Zusatzakku ist die Kapazitätsannahme ein separat bekannter offener Punkt.
+- Optional die AC-Betriebsart der SolarFlow auswählen. Nur `2 (discharge)` gibt die Regelung frei. Bei `1 (charge)` pausiert sie und lässt das Limit unverändert. Unbekannte Werte starten die bestehende Ausfallbehandlung. Ohne Zuordnung bleibt die AC-Prüfung aus. Es erfolgt kein Moduswechsel durch den Regler.
+- Standardwerte für das maximale Meldealter sind 30 s für Netzleistung und 120 s für Gerätewerte einschließlich Ausgangslimit und zugeordneter AC-Betriebsart. An reale Meldeintervalle anpassen. HA last_reported kann auch bei unverändertem Wert erneuert werden. Erneut gemeldete alte Gerätedaten sind so nicht erkennbar.
+- Nach Überschreiten des Meldealters beginnt beim nächsten Regeldurchlauf die konfigurierte Ausfallzeit. Bei 30 s und 60 s wird der Sicherheitswert frühestens nach 90 s angefordert. Das Schreibziel muss erreichbar sein. Ausfallzeit 0 deaktiviert diese Anforderung.
+- Optional beim manuellen Wechsel von Ein auf Aus einmal 0 W anfordern. Bei ausbleibender Bestätigung den Gerätezustand prüfen. Keine Wiederholung durch den deaktivierten Regler, keine zusätzliche Anforderung bei Neustart oder Neuladen.
+- In der korrigierten Strategie berücksichtigt die Reserveberechnung nur Kapazität oberhalb des Abschaltladestands. Die Kapazität ist konfigurierbar, voreingestellt sind 2700 Wh. Die Reserve ist eine Rechengröße, keine garantierte Restlaufzeit.
+- Morgens gilt bis einschließlich der unteren Schwelle das niedrige Leistungslimit. Zwischen den Schwellen gilt standardmäßig die lineare Begrenzung, die sich für den Morgen abwählen lässt. Die Mindestabschaltung hat Vorrang. Im freien Bereich bleibt die gemessene Nachfrage maßgeblich.
+- Der korrigierte Integralanteil wächst bei Sättigung nicht weiter in die begrenzte Richtung. In Morgen-, Mindest- und Niedrigladungsbetrieb wird der Integralzustand zurückgesetzt. Die historische Vergleichsrechnung bleibt unverändert.
 
 ## Regelungsstrategie und Vergleich
 

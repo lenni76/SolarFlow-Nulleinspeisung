@@ -9,7 +9,13 @@
           "grid_power_entity": "Netzleistung",
           "output_limit_entity": "SolarFlow-Ausgangslimit",
           "battery_soc_entity": "SolarFlow-Ladestand",
-          "output_power_entity": "SolarFlow-Istleistung ins Haus"
+          "output_power_entity": "SolarFlow-Istleistung ins Haus",
+          "ac_entity": "AC-Betriebsart (optional, nur 2 (discharge) regelt)",
+          "capacity_wh": "Akkukapazität (Wh)",
+          "grid_age_s": "Maximales Alter der Netzmeldung (s)",
+          "device_age_s": "Maximales Alter der SolarFlow-Meldungen (s)",
+          "protect_morning": "Morgens auch zwischen den Ladestandsschwellen begrenzen",
+          "zero_on_disable": "Beim Ausschalten einmalig 0 W anfordern"
         }
       },
       "reconfigure": {
@@ -19,7 +25,13 @@
           "grid_power_entity": "Netzleistung",
           "output_limit_entity": "SolarFlow-Ausgangslimit",
           "battery_soc_entity": "SolarFlow-Ladestand",
-          "output_power_entity": "SolarFlow-Istleistung ins Haus"
+          "output_power_entity": "SolarFlow-Istleistung ins Haus",
+          "ac_entity": "AC-Betriebsart (optional, nur 2 (discharge) regelt)",
+          "capacity_wh": "Akkukapazität (Wh)",
+          "grid_age_s": "Maximales Alter der Netzmeldung (s)",
+          "device_age_s": "Maximales Alter der SolarFlow-Meldungen (s)",
+          "protect_morning": "Morgens auch zwischen den Ladestandsschwellen begrenzen",
+          "zero_on_disable": "Beim Ausschalten einmalig 0 W anfordern"
         }
       }
     },

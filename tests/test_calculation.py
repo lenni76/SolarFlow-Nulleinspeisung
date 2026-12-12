@@ -40,7 +40,7 @@ def test_morning_priority_and_limit():
         grid_power=200,
         current_output=300,
         actual_output=300,
-        battery_soc=50,
+        battery_soc=95,
         integral_old=0,
         last_error=0,
         now=time(8),
@@ -77,7 +77,7 @@ def test_dead_zone_keeps_current_output():
     assert r.final_output == 400
 
 
-def test_integral_clamped():
+def test_integral_stops_at_saturation():
     r = calculate(
         grid_power=5000,
         current_output=0,
@@ -88,7 +88,7 @@ def test_integral_clamped():
         now=time(12),
         params=P,
     )
-    assert r.integral == 1500
+    assert r.integral == 1400
 
 
 def test_overnight_window():

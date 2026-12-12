@@ -57,9 +57,13 @@ class Parameters:
     min_soc_shutdown: float
     morning_start: time
     morning_end: time
+    capacity_wh: float = BATTERY_CAPACITY_WH
+    protect_morning: bool = True
 
     def validate(self) -> None:
         """Reject unsafe settings, including previously saved options."""
+        if not 1 <= self.capacity_wh <= 100000 or not isinstance(self.protect_morning, bool):
+            raise ValueError("Invalid capacity or morning policy")
         numbers = (
             self.kp,
             self.ki,
@@ -145,7 +149,8 @@ def calculate(
     feed_in_limit = clamp(actual_output + grid_power - params.target_import, MIN_OUTPUT, MAX_OUTPUT)
 
     error = grid_power - params.target_import
-    integral = clamp(integral_old + error, INTEGRAL_MIN, INTEGRAL_MAX)
+    previous = clamp(integral_old, INTEGRAL_MIN, INTEGRAL_MAX)
+    integral = clamp(previous + error, INTEGRAL_MIN, INTEGRAL_MAX)
     derivative = error - last_error
     correction = (params.kp * error) + (params.ki * integral) + (params.kd * derivative)
     pid_output = round_to_step(clamp(current_output + correction, MIN_OUTPUT, MAX_OUTPUT))
@@ -156,11 +161,8 @@ def calculate(
         else pid_output
     )
 
-    sustainable_raw = (
-        0.0
-        if params.reserve_hours <= 0
-        else (BATTERY_CAPACITY_WH * (battery_soc / 100.0) / params.reserve_hours)
-    )
+    usable = params.capacity_wh * max(0.0, battery_soc - params.min_soc_shutdown) / 100
+    sustainable_raw = 0.0 if params.reserve_hours <= 0 else usable / params.reserve_hours
     sustainable = clamp(sustainable_raw, MIN_OUTPUT, MAX_OUTPUT)
 
     if battery_soc <= params.low_soc_threshold:
@@ -176,7 +178,12 @@ def calculate(
     morning_active = (
         time_in_window(now, params.morning_start, params.morning_end) and battery_soc < 100
     )
-    morning_output = floor_to_step(feed_in_limit)
+    morning_cap = MAX_OUTPUT
+    if battery_soc <= params.low_soc_threshold:
+        morning_cap = params.low_soc_output
+    elif params.protect_morning and battery_soc < params.free_soc_threshold:
+        morning_cap = linear_output
+    morning_output = floor_to_step(min(feed_in_limit, morning_cap))
 
     if battery_soc <= params.min_soc_shutdown:
         mode = MODE_MIN_SOC
@@ -198,6 +205,8 @@ def calculate(
         reason = "min_soc"
     elif mode == MODE_MORNING:
         reason = "target_import"
+        if morning_cap < feed_in_limit:
+            reason = "low_soc" if battery_soc <= params.low_soc_threshold else "soc_reserve"
     elif mode == MODE_LOW_SOC:
         reason = "target_import" if feed_in_limit < params.low_soc_output else "low_soc"
     elif feed_in_limit <= min(pid_final, linear_output if mode == MODE_SOC_LIMITED else MAX_OUTPUT):
@@ -206,6 +215,14 @@ def calculate(
         reason = "soc_reserve"
     else:
         reason = "pid"
+
+    # Keep the current proposal, but do not accumulate further into saturation.
+    if mode in (MODE_MIN_SOC, MODE_MORNING, MODE_LOW_SOC):
+        integral = 0.0
+    elif (error > 0 and current_output + correction > final_output + OUTPUT_STEP / 2) or (
+        error < 0 and current_output + correction < 0
+    ):
+        integral = previous
 
     return Result(
         limiting_reason=reason,

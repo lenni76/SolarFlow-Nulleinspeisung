@@ -54,11 +54,11 @@ def test_changing_target_moves_hold_zone():
 
 
 def test_morning_honors_80w_target():
-    assert calc(grid=300, actual=200, target=80, soc=50, now=time(9)).final_output == 420
+    assert calc(grid=300, actual=200, target=80, soc=95, now=time(9)).final_output == 420
 
 
 def test_morning_does_not_confuse_800w_limit_with_200w_delivery():
-    assert calc(grid=300, limit=800, actual=200, soc=50, now=time(9)).final_output == 480
+    assert calc(grid=300, limit=800, actual=200, soc=95, now=time(9)).final_output == 480
 
 
 def test_large_integral_cannot_overrule_measured_demand_ceiling():

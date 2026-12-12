@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from math import isfinite
 from typing import Any
@@ -54,6 +54,7 @@ from .const import (
 )
 from .legacy_calculation import calculate as calculate_legacy
 from .models import ControllerSnapshot, SolarFlowZeroExportConfigEntry
+from .policy import charging, check_age, validate_policy
 from .targets import (
     async_claim,
     async_release,
@@ -75,10 +76,13 @@ def _number(value: Any) -> float:
     return number
 
 
-def _parameters(options: Mapping[str, Any]) -> Parameters:
+def _parameters(options: Mapping[str, Any], data=None) -> Parameters:
+    policy = validate_policy(data or {})
     if options[OPT_CONTROL_STRATEGY] not in CONTROL_STRATEGIES:
         raise ValueError("Unknown control strategy")
     params = Parameters(
+        capacity_wh=_number(policy["capacity_wh"]),
+        protect_morning=policy["protect_morning"],
         kp=_number(options[OPT_KP]),
         ki=_number(options[OPT_KI]),
         kd=_number(options[OPT_KD]),
@@ -302,6 +306,13 @@ class SolarFlowZeroExportController:
         self._target_lease = key
         return True
 
+    def _fresh(self, entity: str, limit: int) -> str:
+        state = self.hass.states.get(entity)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            raise ValueError(f"{entity} is unavailable")
+        check_age(state.last_reported, datetime.now(UTC), limit, entity)
+        return state.state
+
     async def _async_update_impl(self) -> None:
         if not self._ensure_target():
             return
@@ -310,7 +321,23 @@ class SolarFlowZeroExportController:
             return
 
         try:
-            params = _parameters(self.option)
+            policy = validate_policy(self.entry.data)
+            params = _parameters(self.option, policy)
+            age = policy["device_age_s"]
+            ac = policy["ac_entity"]
+            if ac and charging(self._fresh(ac, age)):
+                self._inactive("charging")
+                self.snapshot.available = True
+                self.snapshot.last_error_message = None
+                self._unavailable_since = None
+                self._safe_output_written = False
+                self.integral = self.last_error = 0.0
+                self.legacy_integral = self.legacy_last_error = 0.0
+                self.snapshot.integral = self.snapshot.error = 0.0
+                return
+            self._fresh(self.entry.data[CONF_GRID_POWER], policy["grid_age_s"])
+            self._fresh(async_target_entity(self.hass, self.entry.data), age)
+            self._fresh(self.entry.data[CONF_BATTERY_SOC], age)
             grid = self._read_power(self.entry.data[CONF_GRID_POWER])
             output = self._read_float(async_target_entity(self.hass, self.entry.data))
             soc_id = self.entry.data[CONF_BATTERY_SOC]
@@ -320,6 +347,7 @@ class SolarFlowZeroExportController:
             power_id = async_output_power_entity(self.hass, self.entry.data)
             if power_id is None:
                 raise ValueError("Select the measured SolarFlow output power in reconfigure")
+            self._fresh(power_id, age)
             actual = self._read_power(power_id)
             result = calculate(
                 grid_power=grid,
@@ -351,7 +379,9 @@ class SolarFlowZeroExportController:
 
         self._unavailable_since = None
         self._safe_output_written = False
-        self.integral = result.integral
+        # A device may impose a tighter upper limit than the calculation.
+        if not (desired < active.final_output and result.error > 0 and not comparison):
+            self.integral = result.integral
         self.last_error = result.error
         self.legacy_integral = legacy.integral
         self.legacy_last_error = legacy.error
@@ -391,6 +421,8 @@ class SolarFlowZeroExportController:
             "morning_active",
         ):
             setattr(self.snapshot, field, getattr(active, field))
+        if not comparison:
+            self.snapshot.integral = self.integral
         self.snapshot.last_error_message = None
         if abs(desired - output) < 0.01:
             self.snapshot.skipped_write_count += 1
@@ -494,6 +526,12 @@ class SolarFlowZeroExportController:
                 raise HomeAssistantError("The SolarFlow controller is stopping")
             if key not in DEFAULTS:
                 raise HomeAssistantError(f"Unknown SolarFlow setting: {key}")
+            stop_output = (
+                key == OPT_ENABLED
+                and value is False
+                and self.option[OPT_ENABLED] is True
+                and self.entry.data.get("zero_on_disable") is True
+            )
             options = {**self.entry.options, key: value}
             try:
                 _parameters({**DEFAULTS, **options})
@@ -504,6 +542,12 @@ class SolarFlowZeroExportController:
                 self._schedule_interval()
             try:
                 await self._async_update_impl()
+                if stop_output:
+                    if self.snapshot.mode != MODE_DISABLED:
+                        raise HomeAssistantError("Cannot claim output for shutdown")
+                    await self._async_write_output(0.0)
+                    if not self.snapshot.last_write_success:
+                        raise HomeAssistantError("Zero output was not confirmed")
             finally:
                 self._notify()
 
