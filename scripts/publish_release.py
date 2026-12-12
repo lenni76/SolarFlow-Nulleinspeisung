@@ -1,4 +1,4 @@
-"""Idempotently preserve 1.0.0 and publish the checked 1.0.1 GitHub release.
+"""Idempotently preserve 1.0.0 and publish the checked 1.1.0 GitHub release.
 
 Only invoked by the repository's guarded Actions jobs. A rollback version is
 prepared separately and is never automatically published as a newer release.
@@ -68,13 +68,13 @@ def main():
     commit = output("git", "rev-parse", "HEAD")
     if commit != os.environ["GITHUB_SHA"]:
         raise RuntimeError("Checkout differs from the checked commit")
-    if json.loads(Path(MANIFEST).read_text())["version"] != "1.0.1":
-        raise RuntimeError("This release job is restricted to version 1.0.1")
+    if json.loads(Path(MANIFEST).read_text())["version"] != "1.1.0":
+        raise RuntimeError("This release job is restricted to version 1.1.0")
     ensure_release(
-        "v1.0.1",
+        "v1.1.0",
         commit,
-        Path("RELEASE_NOTES-1.0.1.md"),
-        "1.0.1 – korrigierte Regelung, Vergleich und Statusanzeigen",
+        Path("RELEASE_NOTES-1.1.0.md"),
+        "1.1.0 – Messalter, AC-Pause und Akkureserve",
         latest=True,
     )
 

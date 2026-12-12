@@ -1,6 +1,6 @@
 # SolarFlow-Nulleinspeisung
 
-Entwicklungsstand **1.1.0** auf Basis von 1.0.1. Die vollständige HA-Prüfung und der Test am Speicher stehen noch aus.
+Version **1.1.0**. Die automatisierten Tests verwenden Home Assistant Core 2026.10.2. Der Test am realen Speicher steht noch aus.
 
 Die PID-Regelung begrenzt die SolarFlow-Abgabe anhand des gemessenen Netzflusses und der tatsächlichen SolarFlow-Abgabe ins Haus. Standardziel sind 20 W positiver Netzbezug. Mess- und Stellverzögerungen sowie andere Erzeuger können trotzdem kurzfristige oder nicht durch die SolarFlow vermeidbare Einspeisung verursachen.
 
@@ -20,7 +20,7 @@ Die PID-Regelung begrenzt die SolarFlow-Abgabe anhand des gemessenen Netzflusses
 
 ## Installation
 
-Für den produktiven Einsatz gilt weiterhin die [Version 1.0.1](RELEASE_NOTES-1.0.1.md).
+[Änderungen und Einrichtung 1.1.0](RELEASE_NOTES-1.1.0.md) · [Vorherige Version 1.0.1](RELEASE_NOTES-1.0.1.md)
 
 ## Benötigte Entitäten
 
