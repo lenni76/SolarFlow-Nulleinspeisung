@@ -685,7 +685,6 @@ async def test_corrupt_timing_and_safety_options_fall_back_to_zero_safety(hass, 
     assert p.ctrl._safe_output_written is True
 
 
-
 async def test_explicit_stop_zero_once(hass, pair):
     p = await pair.setup(grid=20, policy={"zero_on_disable": True})
     await p.ctrl.async_set_option("enabled", False)

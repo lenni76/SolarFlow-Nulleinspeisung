@@ -162,11 +162,7 @@ def calculate(
     )
 
     usable = params.capacity_wh * max(0.0, battery_soc - params.min_soc_shutdown) / 100
-    sustainable_raw = (
-        0.0
-        if params.reserve_hours <= 0
-        else usable / params.reserve_hours
-    )
+    sustainable_raw = 0.0 if params.reserve_hours <= 0 else usable / params.reserve_hours
     sustainable = clamp(sustainable_raw, MIN_OUTPUT, MAX_OUTPUT)
 
     if battery_soc <= params.low_soc_threshold:
