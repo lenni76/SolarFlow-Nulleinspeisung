@@ -9,7 +9,13 @@
           "grid_power_entity": "Netzleistung",
           "output_limit_entity": "SolarFlow-Ausgangslimit",
           "battery_soc_entity": "SolarFlow-Ladestand",
-          "output_power_entity": "Measured SolarFlow power delivered to the house"
+          "output_power_entity": "Measured SolarFlow power delivered to the house",
+          "ac_entity": "AC mode (optional, only 2 (discharge) regulates)",
+          "capacity_wh": "Battery capacity (Wh)",
+          "grid_age_s": "Maximum grid report age (s)",
+          "device_age_s": "Maximum SolarFlow report age (s)",
+          "protect_morning": "Apply intermediate SOC limit in the morning",
+          "zero_on_disable": "Request 0 W once when switching off"
         }
       },
       "reconfigure": {
@@ -19,7 +25,13 @@
           "grid_power_entity": "Netzleistung",
           "output_limit_entity": "SolarFlow-Ausgangslimit",
           "battery_soc_entity": "SolarFlow-Ladestand",
-          "output_power_entity": "Measured SolarFlow power delivered to the house"
+          "output_power_entity": "Measured SolarFlow power delivered to the house",
+          "ac_entity": "AC mode (optional, only 2 (discharge) regulates)",
+          "capacity_wh": "Battery capacity (Wh)",
+          "grid_age_s": "Maximum grid report age (s)",
+          "device_age_s": "Maximum SolarFlow report age (s)",
+          "protect_morning": "Apply intermediate SOC limit in the morning",
+          "zero_on_disable": "Request 0 W once when switching off"
         }
       }
     },

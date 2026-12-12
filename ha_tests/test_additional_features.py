@@ -76,7 +76,7 @@ async def test_comparison_preserves_original_morning_arithmetic_but_one_writer(h
         options={"control_strategy": "comparison", "target_import": 80},
     )
     s = p.ctrl.snapshot
-    assert (s.final_output, s.corrected_output, s.legacy_output) == (1000, 420, 1000)
+    assert (s.final_output, s.corrected_output, s.legacy_output) == (1000, 140, 1000)
     pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 1000)
 
 
@@ -145,7 +145,8 @@ async def test_corrupt_stored_strategy_uses_common_zero_safety(hass, pair):
 
 
 async def test_both_pid_states_survive_reload_and_reset_together(hass, pair):
-    p = await pair.setup()
+    # Leave headroom for two PID steps without saturating the demand ceiling.
+    p = await pair.setup(actual=500)
     corrected, legacy = p.ctrl.integral, p.ctrl.legacy_integral
     assert corrected == legacy == 300
     await hass.config_entries.async_reload(p.zero.entry_id)

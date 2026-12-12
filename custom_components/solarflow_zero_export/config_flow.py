@@ -18,11 +18,15 @@ from .const import (
     DOMAIN,
     NAME,
 )
+from .policy import DEFAULT_POLICY
 from .targets import async_target_conflict, async_target_data, async_target_entity
 
 
 def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
-    defaults = defaults or {}
+    defaults = {**DEFAULT_POLICY, **(defaults or {})}
+    ac = vol.Optional("ac_entity", description={"suggested_value": defaults["ac_entity"]})
+    if not defaults["ac_entity"]:
+        ac = vol.Optional("ac_entity")
     return vol.Schema(
         {
             vol.Required(
@@ -37,6 +41,18 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Required(
                 CONF_OUTPUT_POWER, default=defaults.get(CONF_OUTPUT_POWER)
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            ac: selector.EntitySelector(selector.EntitySelectorConfig(domain="select")),
+            vol.Required("capacity_wh", default=defaults["capacity_wh"]): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=100000)
+            ),
+            vol.Required("grid_age_s", default=defaults["grid_age_s"]): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=3600)
+            ),
+            vol.Required("device_age_s", default=defaults["device_age_s"]): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=3600)
+            ),
+            vol.Required("protect_morning", default=defaults["protect_morning"]): bool,
+            vol.Required("zero_on_disable", default=defaults["zero_on_disable"]): bool,
         }
     )
 
@@ -80,7 +96,7 @@ class SolarFlowZeroExportConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         entry = self._get_reconfigure_entry()
         if user_input is not None:
-            data = async_target_data(self.hass, user_input)
+            data = async_target_data(self.hass, {"ac_entity": "", **user_input})
             if async_target_conflict(self.hass, data, entry.entry_id):
                 return self.async_show_form(
                     step_id="reconfigure",

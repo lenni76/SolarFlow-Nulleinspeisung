@@ -57,6 +57,7 @@ async def pair(hass):
         options=None,
         hour=12,
         actual=None,
+        policy=None,
         explicit_power=True,
         power_id=POWER_ID,
     ):
@@ -114,6 +115,7 @@ async def pair(hass):
             domain=ZERO_DOMAIN,
             title="Regler test",
             data={
+                **(policy or {}),
                 "grid_power_entity": GRID_ID,
                 "output_limit_entity": output_id,
                 "battery_soc_entity": soc_id,
@@ -228,7 +230,7 @@ async def test_negative_grid_is_not_a_hold_zone(hass, pair):
 
 
 async def test_morning_respects_configured_80w_target(hass, pair):
-    p = await pair.setup(grid=300, output=200, soc=50, hour=9, options={"target_import": 80})
+    p = await pair.setup(grid=300, output=200, soc=95, hour=9, options={"target_import": 80})
     assert p.ctrl.snapshot.mode == "morning"
     assert p.ctrl.option["target_import"] == 80
     assert p.ctrl.snapshot.final_output == 420  # measured 200 + grid 300 - selected 80
@@ -295,7 +297,7 @@ async def test_disabling_controller_does_not_set_output_zero(hass, pair):
 
 
 async def test_morning_uses_measured_200w_output_instead_of_limit(hass, pair):
-    p = await pair.setup(grid=300, output=800, actual=200, soc=50, hour=9)
+    p = await pair.setup(grid=300, output=800, actual=200, soc=95, hour=9)
     assert p.ctrl.snapshot.final_output == 480
     pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 480)
 
@@ -309,10 +311,9 @@ async def test_grid_unit_kw_is_converted_to_watts(hass, pair):
     pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 440)
 
 
-async def test_reserve_calculation_still_assumes_2700wh(hass, pair):
+async def test_reserve_subtracts_shutdown_floor(hass, pair):
     p = await pair.setup(grid=20, soc=50)
-    assert p.ctrl.snapshot.sustainable_output == 270  # 2700 * .5 / 5
-    assert p.ctrl.snapshot.sustainable_output != 240  # 2400 Wh without extension
+    assert p.ctrl.snapshot.sustainable_output == 243  # 2700 * (0.50 - 0.05) / 5
 
 
 async def test_legacy_three_entity_mapping_resolves_exact_api_measurement(hass, pair):
@@ -654,7 +655,7 @@ async def test_new_user_flow_stores_all_four_sources_and_starts_controller(hass,
     await hass.async_block_till_done()
     assert result["type"] == "create_entry"
     created = result["result"]
-    assert dict(created.data) == data
+    assert all(created.data[key] == value for key, value in data.items())
     assert created.runtime_data.snapshot.available is True
     assert pair.post.await_count == 0
 
@@ -682,3 +683,38 @@ async def test_corrupt_timing_and_safety_options_fall_back_to_zero_safety(hass, 
     await p.ctrl.async_update()
     pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 0)
     assert p.ctrl._safe_output_written is True
+
+
+
+async def test_explicit_stop_zero_once(hass, pair):
+    p = await pair.setup(grid=20, policy={"zero_on_disable": True})
+    await p.ctrl.async_set_option("enabled", False)
+    await p.ctrl.async_update()
+    await p.ctrl.async_set_option("enabled", False)
+    pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 0)
+
+
+async def test_charge_pause_and_resume(hass, pair):
+    ac = "select.test_ac"
+    hass.states.async_set(ac, "1 (charge)")
+    p = await pair.setup(policy={"ac_entity": ac})
+    assert p.ctrl.snapshot.mode == "charging"
+    pair.post.assert_not_awaited()
+    hass.states.async_set(ac, "2 (discharge)")
+    await p.ctrl.async_update()
+    pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 440)
+
+
+async def test_stale_grid_uses_existing_safety_delay(hass, pair, monkeypatch):
+    p = await pair.setup(grid=20)
+    from custom_components.solarflow_zero_export import controller
+
+    def stale(*args):
+        raise ValueError("Expired grid report")
+
+    monkeypatch.setattr(controller, "check_age", stale)
+    await p.ctrl.async_update()
+    pair.post.assert_not_awaited()
+    pair.clock[0] += timedelta(seconds=61)
+    await p.ctrl.async_update()
+    pair.post.assert_awaited_once_with("HUB-TEST", "outputLimit", 0)
